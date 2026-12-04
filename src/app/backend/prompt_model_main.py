@@ -1,5 +1,6 @@
 import json
 import numpy as np
+from src.data_and_model.api_call_scripts.get_player_collection import get_card_levels_and_evo_hero as get_collection
 
 
 # --- Constants --- #
@@ -15,11 +16,13 @@ META_TEMPERATURE_RANGE = [1, 5]
 # --- Prompt --- #
 num_decks = 5
 meta = 100
-input_card_names = ["Clone", "Flying Machine"]
+input_card_names = ["Giant Skeleton", "Evo Lumberjack"]
 excluded_card_names = []
 for card in input_card_names:
     if card in excluded_card_names:
         raise Exception(f"{card} in input cards and excluded cards.")
+
+player_tag = "JQYPRRG0"
 
 
 # --- Load data and model --- #
@@ -148,7 +151,7 @@ def meta_percentage_to_range_value(meta_percentage, value_range):
 
 
 # --- Main helper functions --- #
-def generate_next_card(meta_percentage, out_deck, excluded_cards): # Predict the next card given an incomplete deck
+def generate_next_card(meta_percentage, out_deck, excluded_cards, player_tag=None): # Predict the next card given an incomplete deck
     visible = np.zeros(len(card_ids), dtype=np.float32)
     for card in out_deck:
         visible[card_ids[card]] = 1.0
@@ -161,6 +164,16 @@ def generate_next_card(meta_percentage, out_deck, excluded_cards): # Predict the
             logits[0, wincon_id] = float("-inf")
     for card in excluded_cards:
         logits[0, card_ids[card]] = float("-inf")
+
+    if player_tag:
+        player_card_levels, player_evos, player_heroes = get_collection(player_tag)
+        for card in card_ids:
+            if card[:3] == "Evo":
+                if card[4:] not in player_evos:
+                    logits[0, card_ids[card]] = float("-inf")
+            elif card[:4] == "Hero":
+                if card[5:] not in player_heroes:
+                    logits[0, card_ids[card]] = float("-inf")
 
     temperature = meta_percentage_to_range_value(meta_percentage, META_TEMPERATURE_RANGE)
     logits = logits / temperature
@@ -181,7 +194,7 @@ def generate_next_card(meta_percentage, out_deck, excluded_cards): # Predict the
     return prediction
 
 
-def generate_deck(meta_percentage, input_cards, excluded_cards, used_wincons): # Generate a deck given an incomplete input deck and a list of excluded cards
+def generate_deck(meta_percentage, input_cards, excluded_cards, used_wincons, player_tag=None): # Generate a deck given an incomplete input deck and a list of excluded cards
     out_deck = input_cards.copy()
     picked_wincons = []
     has_wincon = False
@@ -195,7 +208,7 @@ def generate_deck(meta_percentage, input_cards, excluded_cards, used_wincons): #
     while len(out_deck) < DECK_SIZE and attempts < MAX_CARD_ATTEMPTS:
         attempts += 1
 
-        prediction = generate_next_card(meta_percentage, out_deck, excluded_cards)
+        prediction = generate_next_card(meta_percentage, out_deck, excluded_cards, player_tag)
         if prediction is None:
             continue
 
@@ -221,7 +234,7 @@ def generate_deck(meta_percentage, input_cards, excluded_cards, used_wincons): #
 
 
 # --- Main function --- #
-def output(num_decks_to_generate, meta_percentage, input_cards, excluded_cards, used_wincons): # Generate a specified amount of decks
+def output(num_decks_to_generate, meta_percentage, input_cards, excluded_cards, used_wincons, player_tag=None): # Generate a specified amount of decks
     if num_decks_to_generate < MIN_DECKS_TO_GENERATE:
         num_decks_to_generate = MIN_DECKS_TO_GENERATE
     elif num_decks_to_generate > MAX_DECKS_TO_GENERATE:
@@ -232,7 +245,7 @@ def output(num_decks_to_generate, meta_percentage, input_cards, excluded_cards, 
     while len(unique_decks_generated) < num_decks_to_generate and attempts < MAX_DECK_ATTEMPTS:
         attempts += 1
 
-        out_deck, picked_wincons, has_wincon = generate_deck(meta_percentage, input_cards, excluded_cards, used_wincons)
+        out_deck, picked_wincons, has_wincon = generate_deck(meta_percentage, input_cards, excluded_cards, used_wincons, player_tag)
         if "" in out_deck:
             continue
 
@@ -256,4 +269,4 @@ def output(num_decks_to_generate, meta_percentage, input_cards, excluded_cards, 
     print(f"Generated {len(unique_decks_generated)} decks.")
 
 
-output(num_decks_to_generate=num_decks, meta_percentage = meta, input_cards=input_card_names, excluded_cards=excluded_card_names, used_wincons=used_wincons_names)
+output(num_decks_to_generate=num_decks, meta_percentage = meta, input_cards=input_card_names, excluded_cards=excluded_card_names, used_wincons=used_wincons_names, player_tag=player_tag)
