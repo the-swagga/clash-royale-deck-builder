@@ -29,6 +29,17 @@ player_tag = "JQYPRRG0"
 with open("../../../data/processed_data/card_ids.json", encoding="utf-8") as f:
     card_ids  = json.load(f)
 
+cards_to_remove = []
+if player_tag:
+    player_card_levels, player_evos, player_heroes = get_collection(player_tag)
+    for card in card_ids:
+        if card[:3] == "Evo":
+            if card[4:] not in player_evos:
+                cards_to_remove.append(card)
+        elif card[:4] == "Hero":
+            if card[5:] not in player_heroes:
+                cards_to_remove.append(card)
+
 card_names = {}
 for card, id in card_ids.items():
     card_names[id] = card
@@ -46,13 +57,17 @@ with open("deck_builder_rules/wincons.json", encoding="utf-8") as f:
     wincons = json.load(f)
 
 wincon_names = set(wincons["All Wincons"])
+for card in cards_to_remove:
+    if card in wincon_names:
+        wincon_names.remove(card)
 wincon_ids = set()
 for name in wincon_names:
     wincon_ids.add(card_ids[name])
 
 used_wincons_names = {}
 for name in wincons["Hard Wincons"]:
-    used_wincons_names[card_ids[name]] = False
+    if name not in cards_to_remove:
+        used_wincons_names[card_ids[name]] = False
 
 
 # --- Misc helper functions --- #
@@ -164,16 +179,8 @@ def generate_next_card(meta_percentage, out_deck, excluded_cards, player_tag=Non
             logits[0, wincon_id] = float("-inf")
     for card in excluded_cards:
         logits[0, card_ids[card]] = float("-inf")
-
-    if player_tag:
-        player_card_levels, player_evos, player_heroes = get_collection(player_tag)
-        for card in card_ids:
-            if card[:3] == "Evo":
-                if card[4:] not in player_evos:
-                    logits[0, card_ids[card]] = float("-inf")
-            elif card[:4] == "Hero":
-                if card[5:] not in player_heroes:
-                    logits[0, card_ids[card]] = float("-inf")
+    for card in cards_to_remove:
+        logits[0, card_ids[card]] = float("-inf")
 
     temperature = meta_percentage_to_range_value(meta_percentage, META_TEMPERATURE_RANGE)
     logits = logits / temperature
@@ -194,7 +201,7 @@ def generate_next_card(meta_percentage, out_deck, excluded_cards, player_tag=Non
     return prediction
 
 
-def generate_deck(meta_percentage, input_cards, excluded_cards, used_wincons, player_tag=None): # Generate a deck given an incomplete input deck and a list of excluded cards
+def generate_deck(meta_percentage, input_cards, excluded_cards, used_wincons): # Generate a deck given an incomplete input deck and a list of excluded cards
     out_deck = input_cards.copy()
     picked_wincons = []
     has_wincon = False
@@ -234,7 +241,7 @@ def generate_deck(meta_percentage, input_cards, excluded_cards, used_wincons, pl
 
 
 # --- Main function --- #
-def output(num_decks_to_generate, meta_percentage, input_cards, excluded_cards, used_wincons, player_tag=None): # Generate a specified amount of decks
+def output(num_decks_to_generate, meta_percentage, input_cards, excluded_cards, used_wincons): # Generate a specified amount of decks
     if num_decks_to_generate < MIN_DECKS_TO_GENERATE:
         num_decks_to_generate = MIN_DECKS_TO_GENERATE
     elif num_decks_to_generate > MAX_DECKS_TO_GENERATE:
@@ -245,7 +252,7 @@ def output(num_decks_to_generate, meta_percentage, input_cards, excluded_cards, 
     while len(unique_decks_generated) < num_decks_to_generate and attempts < MAX_DECK_ATTEMPTS:
         attempts += 1
 
-        out_deck, picked_wincons, has_wincon = generate_deck(meta_percentage, input_cards, excluded_cards, used_wincons, player_tag)
+        out_deck, picked_wincons, has_wincon = generate_deck(meta_percentage, input_cards, excluded_cards, used_wincons)
         if "" in out_deck:
             continue
 
@@ -269,4 +276,4 @@ def output(num_decks_to_generate, meta_percentage, input_cards, excluded_cards, 
     print(f"Generated {len(unique_decks_generated)} decks.")
 
 
-output(num_decks_to_generate=num_decks, meta_percentage = meta, input_cards=input_card_names, excluded_cards=excluded_card_names, used_wincons=used_wincons_names, player_tag=player_tag)
+output(num_decks_to_generate=num_decks, meta_percentage = meta, input_cards=input_card_names, excluded_cards=excluded_card_names, used_wincons=used_wincons_names)
