@@ -12,7 +12,8 @@ def fetch_player_collection(key, player_tag):
     return json.loads(response)
 
 
-def get_card_levels_and_evo_hero(collection):
+def get_card_levels_and_evo_hero(player_tag):
+    collection = fetch_player_collection(load_api_key(), player_tag)
     # 1=evo 2=hero 3=both
     card_levels = {}
     card_evos = []
@@ -33,12 +34,3 @@ def get_card_levels_and_evo_hero(collection):
                 card_heroes.append(card["name"])
 
     return card_levels, card_evos, card_heroes
-
-player_collection = fetch_player_collection(load_api_key(), "JQYPRRG0")
-card_levels, card_evos, card_heroes = get_card_levels_and_evo_hero(player_collection)
-for level in card_levels:
-    print(f"{level}: {card_levels[level]}")
-for evo in card_evos:
-    print(f"Evo {evo}")
-for hero in card_heroes:
-    print(f"Hero {hero}")
