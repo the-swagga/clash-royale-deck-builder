@@ -1,6 +1,5 @@
 import json
-import torch
-from src.data_and_model.model.model import DeckBuilderModel
+import numpy as np
 
 
 # --- Constants --- #
@@ -31,9 +30,14 @@ card_names = {}
 for card, id in card_ids.items():
     card_names[id] = card
 
-model = DeckBuilderModel(len(card_ids))
-model.load_state_dict(torch.load("../../../saved_models/main_model.pkl"))
-model.eval()
+model_weights = np.load("../../../saved_models/main_model_weights.npz")
+def forward(x, model_weights):
+    x = np.maximum(x @ model_weights["fc1.weight"].T + model_weights["fc1.bias"], 0)
+    x = np.maximum(x @ model_weights["fc2.weight"].T + model_weights["fc2.bias"], 0)
+    x = np.maximum(x @ model_weights["fc3.weight"].T + model_weights["fc3.bias"], 0)
+    x = x @ model_weights["fc4.weight"].T + model_weights["fc4.bias"]
+
+    return x
 
 with open("deck_builder_rules/wincons.json", encoding="utf-8") as f:
     wincons = json.load(f)
@@ -145,14 +149,13 @@ def meta_percentage_to_range_value(meta_percentage, value_range):
 
 # --- Main helper functions --- #
 def generate_next_card(meta_percentage, out_deck, excluded_cards): # Predict the next card given an incomplete deck
-    visible = torch.zeros(len(card_ids))
+    visible = np.zeros(len(card_ids), dtype=np.float32)
     for card in out_deck:
         visible[card_ids[card]] = 1.0
-    visible = visible.unsqueeze(0)
+    visible = np.expand_dims(visible, 0)
 
-    with torch.no_grad():
-        logits = model(visible)
-    logits = logits.masked_fill(visible.bool(), float("-inf"))
+    logits = forward(visible, model_weights)
+    logits = np.where(visible.astype(bool), float("-inf"), logits)
     for wincon_id, used in used_wincons_names.items():
         if used:
             logits[0, wincon_id] = float("-inf")
@@ -162,13 +165,15 @@ def generate_next_card(meta_percentage, out_deck, excluded_cards): # Predict the
     temperature = meta_percentage_to_range_value(meta_percentage, META_TEMPERATURE_RANGE)
     logits = logits / temperature
 
-    probabilities = torch.softmax(logits, dim=-1)
+    exp_logits = np.exp(logits - np.max(logits, axis=-1, keepdims=True))
+    probabilities = (exp_logits / np.sum(exp_logits, axis=-1, keepdims=True)).astype(np.float64)
 
-    top_probabilities, top_indices = torch.topk(probabilities,int(len(card_ids) * meta_percentage_to_range_value(meta_percentage, TOP_K_SAMPLE_PERCENTAGE_RANGE)), dim=-1)
-    final_probabilities = torch.zeros_like(probabilities)
-    final_probabilities.scatter_(1, top_indices, top_probabilities)
+    top_indices = np.argsort(probabilities, axis=-1)[:, ::-1][:, :int(len(card_ids) * meta_percentage_to_range_value(meta_percentage, TOP_K_SAMPLE_PERCENTAGE_RANGE))]
+    top_probabilities = np.take_along_axis(probabilities, top_indices, axis=-1)
+    final_probabilities = np.zeros_like(probabilities)
+    np.put_along_axis(final_probabilities, top_indices, top_probabilities, axis=1)
     final_probabilities = final_probabilities / final_probabilities.sum()
-    prediction = torch.multinomial(final_probabilities, 1).item()
+    prediction = int(np.random.choice(len(card_ids), p=final_probabilities[0]))
 
     if not is_eligible_card_type(out_deck, card_names[prediction]):
         return None
