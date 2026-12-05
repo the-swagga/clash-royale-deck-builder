@@ -9,6 +9,7 @@ MAX_DECKS_TO_GENERATE = 10
 MAX_CARD_ATTEMPTS = MAX_DECKS_TO_GENERATE * 10
 MAX_DECK_ATTEMPTS = MAX_DECKS_TO_GENERATE * 10
 DECK_SIZE = 8
+DUEL_DECKS_TO_GENERATE = 4
 TOP_K_SAMPLE_PERCENTAGE_RANGE = [0.2, 1.0]
 META_TEMPERATURE_RANGE = [1, 5]
 
@@ -262,4 +263,52 @@ def output(num_decks_to_generate, meta_percentage, input_cards, excluded_cards, 
     print(f"Generated {len(unique_decks_generated)} decks.")
 
 
-output(num_decks_to_generate=num_decks, meta_percentage = meta, input_cards=input_card_names, excluded_cards=excluded_card_names, used_wincons=used_wincons_names)
+# --- Duel decks function --- #
+def duel_output(meta_percentage, excluded_cards, used_wincons):
+    unavailable_cards = set(excluded_cards + cards_to_remove)
+    available_base_cards = set()
+
+    for card in card_ids:
+        if card not in unavailable_cards:
+            available_base_cards.add(get_base_card(card))
+    if len(available_base_cards) < (DECK_SIZE * DUEL_DECKS_TO_GENERATE):
+        raise ValueError(f"Player does not have enough cards unlocked or has too many cards excluded.")
+
+    for wincon_id in used_wincons:
+        used_wincons[wincon_id] = False
+
+    duel_decks = []
+    overall_attempts = 0
+    while len(duel_decks) < DUEL_DECKS_TO_GENERATE and overall_attempts < MAX_DECK_ATTEMPTS:
+        overall_attempts += 1
+
+        used_cards = excluded_cards.copy()
+        duel_decks = []
+
+        individual_attempts = 0
+        while len(duel_decks) < DUEL_DECKS_TO_GENERATE and individual_attempts < MAX_DECK_ATTEMPTS:
+            individual_attempts += 1
+
+            input_cards = []
+            out_deck, picked_wincons, has_wincon = generate_deck(meta_percentage, input_cards, used_cards, used_wincons)
+            if "" in out_deck:
+                continue
+
+            duel_decks.append(out_deck)
+            for card in out_deck:
+                for other_card in card_ids:
+                    if identical_base_card_check(card, other_card):
+                        used_cards.append(other_card)
+
+    if len(duel_decks) < DUEL_DECKS_TO_GENERATE:
+        duel_decks = []
+
+    for deck in duel_decks:
+        sorted_out_deck = deck.copy()
+        sorted_out_deck.sort()
+        for card in sorted_out_deck:
+            print(card)
+        print()
+
+
+duel_output(meta_percentage = meta, excluded_cards=excluded_card_names, used_wincons=used_wincons_names)
