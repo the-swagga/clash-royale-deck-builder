@@ -8,6 +8,7 @@ MIN_DECKS_TO_GENERATE = 1
 MAX_DECKS_TO_GENERATE = 10
 MAX_CARD_ATTEMPTS = MAX_DECKS_TO_GENERATE * 10
 MAX_DECK_ATTEMPTS = MAX_DECKS_TO_GENERATE * 10
+FORCED_WINCON_INDEX = 3
 DECK_SIZE = 8
 DUEL_DECKS_TO_GENERATE = 4
 TOP_K_SAMPLE_PERCENTAGE_RANGE = [0.2, 1.0]
@@ -23,8 +24,8 @@ for card in input_card_names:
     if card in excluded_card_names:
         raise Exception(f"{card} in input cards and excluded cards.")
 
-player_tag = ""
-
+player_tag = "JQYPRRG0"
+force_wincon_preset = True
 
 # --- Load data and model --- #
 with open("../../../data/processed_data/card_ids.json", encoding="utf-8") as f:
@@ -153,7 +154,7 @@ def meta_percentage_to_range_value(meta_percentage, value_range):
 
 
 # --- Main helper functions --- #
-def generate_next_card(meta_percentage, out_deck, excluded_cards, player_tag=None): # Predict the next card given an incomplete deck
+def generate_next_card(meta_percentage, out_deck, excluded_cards, force_wincon=False): # Predict the next card given an incomplete deck
     visible = np.zeros(len(card_ids), dtype=np.float32)
     for card in out_deck:
         visible[card_ids[card]] = 1.0
@@ -168,6 +169,13 @@ def generate_next_card(meta_percentage, out_deck, excluded_cards, player_tag=Non
         logits[0, card_ids[card]] = float("-inf")
     for card in cards_to_remove:
         logits[0, card_ids[card]] = float("-inf")
+    if force_wincon:
+        not_wincon = np.ones(len(card_ids), dtype=bool)
+        for index in wincon_ids:
+            not_wincon[index] = False
+        logits[0, not_wincon] = float("-inf")
+        if not np.isfinite(logits).any():
+            return None
 
     temperature = meta_percentage_to_range_value(meta_percentage, META_TEMPERATURE_RANGE)
     logits = logits / temperature
@@ -188,7 +196,7 @@ def generate_next_card(meta_percentage, out_deck, excluded_cards, player_tag=Non
     return prediction
 
 
-def generate_deck(meta_percentage, input_cards, excluded_cards, used_wincons): # Generate a deck given an incomplete input deck and a list of excluded cards
+def generate_deck(meta_percentage, input_cards, excluded_cards, used_wincons, force_wincon=False): # Generate a deck given an incomplete input deck and a list of excluded cards
     out_deck = input_cards.copy()
     picked_wincons = []
     has_wincon = False
@@ -202,7 +210,8 @@ def generate_deck(meta_percentage, input_cards, excluded_cards, used_wincons): #
     while len(out_deck) < DECK_SIZE and attempts < MAX_CARD_ATTEMPTS:
         attempts += 1
 
-        prediction = generate_next_card(meta_percentage, out_deck, excluded_cards, player_tag)
+        force = force_wincon and not has_wincon and len(out_deck) == FORCED_WINCON_INDEX
+        prediction = generate_next_card(meta_percentage, out_deck, excluded_cards, force_wincon=force)
         if prediction is None:
             continue
 
@@ -228,7 +237,7 @@ def generate_deck(meta_percentage, input_cards, excluded_cards, used_wincons): #
 
 
 # --- Main function --- #
-def output(num_decks_to_generate, meta_percentage, input_cards, excluded_cards, used_wincons): # Generate a specified amount of decks
+def output(num_decks_to_generate, meta_percentage, input_cards, excluded_cards, used_wincons, force_wincon=False): # Generate a specified amount of decks
     if num_decks_to_generate < MIN_DECKS_TO_GENERATE:
         num_decks_to_generate = MIN_DECKS_TO_GENERATE
     elif num_decks_to_generate > MAX_DECKS_TO_GENERATE:
@@ -239,7 +248,7 @@ def output(num_decks_to_generate, meta_percentage, input_cards, excluded_cards, 
     while len(unique_decks_generated) < num_decks_to_generate and attempts < MAX_DECK_ATTEMPTS:
         attempts += 1
 
-        out_deck, picked_wincons, has_wincon = generate_deck(meta_percentage, input_cards, excluded_cards, used_wincons)
+        out_deck, picked_wincons, has_wincon = generate_deck(meta_percentage, input_cards, excluded_cards, used_wincons, force_wincon)
         if "" in out_deck:
             continue
 
@@ -264,7 +273,7 @@ def output(num_decks_to_generate, meta_percentage, input_cards, excluded_cards, 
 
 
 # --- Duel decks function --- #
-def duel_output(meta_percentage, excluded_cards, used_wincons):
+def duel_output(meta_percentage, excluded_cards, used_wincons, force_wincon=False):
     unavailable_cards = set(excluded_cards + cards_to_remove)
     available_base_cards = set()
 
@@ -290,7 +299,7 @@ def duel_output(meta_percentage, excluded_cards, used_wincons):
             individual_attempts += 1
 
             input_cards = []
-            out_deck, picked_wincons, has_wincon = generate_deck(meta_percentage, input_cards, used_cards, used_wincons)
+            out_deck, picked_wincons, has_wincon = generate_deck(meta_percentage, input_cards, used_cards, used_wincons, force_wincon)
             if "" in out_deck:
                 continue
 
@@ -311,4 +320,4 @@ def duel_output(meta_percentage, excluded_cards, used_wincons):
         print()
 
 
-duel_output(meta_percentage = meta, excluded_cards=excluded_card_names, used_wincons=used_wincons_names)
+duel_output(meta_percentage=meta, excluded_cards=excluded_card_names, used_wincons=used_wincons_names, force_wincon=force_wincon_preset)
