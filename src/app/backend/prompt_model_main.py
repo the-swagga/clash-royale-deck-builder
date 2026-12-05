@@ -59,15 +59,23 @@ with open("deck_builder_rules/wincons.json", encoding="utf-8") as f:
     wincons = json.load(f)
 
 wincon_names = set(wincons["All Wincons"])
+hard_wincon_names = set(wincons["Hard Wincons"])
 for card in cards_to_remove:
     if card in wincon_names:
         wincon_names.remove(card)
+    if card in hard_wincon_names:
+        hard_wincon_names.remove(card)
+
 wincon_ids = set()
 for name in wincon_names:
     wincon_ids.add(card_ids[name])
 
+hard_wincon_ids = set()
+for name in hard_wincon_names:
+    hard_wincon_ids.add(card_ids[name])
+
 used_wincons_names = {}
-for name in wincons["Hard Wincons"]:
+for name in hard_wincon_names:
     if name not in cards_to_remove:
         used_wincons_names[card_ids[name]] = False
 
@@ -171,7 +179,7 @@ def generate_next_card(meta_percentage, out_deck, excluded_cards, force_wincon=F
         logits[0, card_ids[card]] = float("-inf")
     if force_wincon:
         not_wincon = np.ones(len(card_ids), dtype=bool)
-        for index in wincon_ids:
+        for index in hard_wincon_ids:
             not_wincon[index] = False
         logits[0, not_wincon] = float("-inf")
         if not np.isfinite(logits).any():
