@@ -83,31 +83,17 @@ def get_card_type(card):
     return "Base"
 
 
+def get_base_card(card):
+    card_type = get_card_type(card)
+    if card_type == "Evo":
+        return card.removeprefix("Evo ")
+    elif card_type == "Hero":
+        return card.removeprefix("Hero ")
+    return card
+
+
 def identical_base_card_check(card1, card2):
-    card1_type = get_card_type(card1)
-    card2_type = get_card_type(card2)
-    accepted_types = ["Evo", "Hero"]
-    if card1_type not in accepted_types and card2_type not in accepted_types:
-        return card1 == card2
-
-    if card1_type == "Evo":
-        stripped_card1 = card1.removeprefix("Evo ")
-    elif card1_type == "Hero":
-        stripped_card1 = card1.removeprefix("Hero ")
-    else:
-        stripped_card1 = card1
-
-    if card2_type == "Evo":
-        stripped_card2 = card2.removeprefix("Evo ")
-    elif card2_type == "Hero":
-        stripped_card2 = card2.removeprefix("Hero ")
-    else:
-        stripped_card2 = card2
-
-    if stripped_card1 == stripped_card2:
-        return True
-    else:
-        return False
+    return get_base_card(card1) == get_base_card(card2)
 
 
 def identical_decks_check(deck_1, deck_2):
