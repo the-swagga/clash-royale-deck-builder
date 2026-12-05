@@ -24,7 +24,7 @@ for card in input_card_names:
     if card in excluded_card_names:
         raise Exception(f"{card} in input cards and excluded cards.")
 
-player_tag = "JQYPRRG0"
+player_tag = ""
 force_wincon_preset = True
 
 # --- Load data and model --- #
